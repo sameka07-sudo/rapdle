@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAPDLE — Guess the Rapper</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Mono:wght@400;700&family=Barlow+Condensed:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface: #111111;
+    --border: #222222;
+    --gold: #f5c518;
+    --gold-dim: #b89010;
+    --red: #e63030;
+    --green: #22c55e;
+    --orange: #f97316;
+    --text: #f0f0f0;
+    --muted: #666;
+    --card: #1a1a1a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 1000;
+    opacity: 0.5;
+  }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    background: rgba(10,10,10,0.95);
+    backdrop-filter: blur(10px);
+    z-index: 100;
+  }
+
+  .logo {
+    font-family: 'Bebas Neue', cursive;
+    font-size: 2.4rem;
+    letter-spacing: 0.08em;
+    color: var(--gold);
+    text-shadow: 0 0 30px rgba(245,197,24,0.4);
+    line-height: 1;
+  }
+
+  .logo span {
+    color: var(--text);
+  }
+
+  .subtitle {
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .attempts-badge {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 6px 14px;
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  main {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 32px 16px;
+  }
+
+  /* Search input */
+  .search-area {
+    margin-bottom: 28px;
+    position: relative;
+  }
+
+  .search-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+    display: block;
+  }
+
+  .search-wrap {
+    position: relative;
+  }
+
+  .search-input {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 2px solid var(--gold);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.9rem;
+    padding: 14px 50px 14px 16px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    letter-spacing: 0.05em;
+  }
+
+  .search-input::placeholder { color: var(--muted); }
+
+  .search-input:focus {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 1px var(--gold-dim), 0 4px 20px rgba(245,197,24,0.1);
+  }
+
+  .search-btn {
+    position: absolute;
+    right: 0; top: 0; bottom: 0;
+    background: var(--gold);
+    border: none;
+    color: #000;
+    font-family: 'Bebas Neue', cursive;
+    font-size: 1rem;
+    padding: 0 20px;
+    cursor: pointer;
+    letter-spacing: 0.1em;
+    transition: background 0.15s;
+  }
+  .search-btn:hover { background: #ffd740; }
+  .search-btn:disabled { background: #333; color: #666; cursor: default; }
+
+  /* Dropdown */
+  .dropdown {
+    position: absolute;
+    top: 100%;
+    left: 0; right: 0;
+    background: var(--card);
+    border: 1px solid #333;
+    border-top: none;
+    z-index: 50;
+    max-height: 260px;
+    overflow-y: auto;
+    display: none;
+  }
+  .dropdown.open { display: block; }
+
+  .dropdown-item {
+    padding: 12px 16px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: background 0.1s;
+  }
+  .dropdown-item:hover { background: #222; }
+  .dropdown-item .rapper-emoji { font-size: 1.2rem; }
+  .dropdown-item .rapper-name { font-weight: 700; }
+  .dropdown-item .rapper-meta { font-size: 0.7rem; color: var(--muted); margin-top: 1px; }
+
+  /* Legend */
+  .legend {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+    padding: 14px 16px;
+    background: var(--surface);
+    border-left: 3px solid var(--gold);
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.68rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .legend-dot {
+    width: 12px; height: 12px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  /* Guess table */
+  .table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .guess-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 700px;
+  }
+
+  .guess-table th {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 10px 8px;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  .guess-table th:first-child { text-align: left; padding-left: 12px; }
+
+  .guess-row {
+    animation: slideIn 0.35s ease forwards;
+    opacity: 0;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .guess-cell {
+    padding: 8px;
+    text-align: center;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+  }
+
+  .guess-cell:first-child {
+    text-align: left;
+    padding-left: 12px;
+    font-size: 0.85rem;
+  }
+
+  .cell-inner {
+    padding: 10px 8px;
+    border-radius: 2px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .cell-inner.name {
+    justify-content: flex-start;
+    background: var(--surface);
+    border-left: 3px solid var(--border);
+    flex-direction: row;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .cell-inner.correct { background: rgba(34,197,94,0.15); border: 1px solid rgba(34,197,94,0.4); color: var(--green); }
+  .cell-inner.wrong { background: rgba(230,48,48,0.1); border: 1px solid rgba(230,48,48,0.25); color: #888; }
+  .cell-inner.partial { background: rgba(249,115,22,0.12); border: 1px solid rgba(249,115,22,0.35); color: var(--orange); }
+
+  .cell-arrow {
+    font-size: 0.65rem;
+    opacity: 0.7;
+    display: block;
+  }
+
+  .cell-main { line-height: 1.2; }
+
+  /* Win banner */
+  .win-banner {
+    display: none;
+    text-align: center;
+    padding: 36px 24px;
+    background: linear-gradient(135deg, rgba(245,197,24,0.08), rgba(245,197,24,0.03));
+    border: 1px solid rgba(245,197,24,0.3);
+    margin-bottom: 28px;
+    animation: fadeIn 0.5s ease;
+  }
+  .win-banner.show { display: block; }
+  .win-banner h2 {
+    font-family: 'Bebas Neue', cursive;
+    font-size: 3rem;
+    color: var(--gold);
+    letter-spacing: 0.1em;
+    text-shadow: 0 0 40px rgba(245,197,24,0.5);
+  }
+  .win-banner p {
+    color: var(--muted);
+    font-size: 0.8rem;
+    margin-top: 8px;
+    letter-spacing: 0.1em;
+  }
+
+  /* Lose banner */
+  .lose-banner {
+    display: none;
+    text-align: center;
+    padding: 28px 24px;
+    background: rgba(230,48,48,0.06);
+    border: 1px solid rgba(230,48,48,0.25);
+    margin-bottom: 28px;
+  }
+  .lose-banner.show { display: block; }
+  .lose-banner h2 { font-family: 'Bebas Neue', cursive; font-size: 2.2rem; color: var(--red); letter-spacing: 0.08em; }
+  .lose-banner p { color: var(--muted); font-size: 0.8rem; margin-top: 8px; }
+  .lose-banner .answer { color: var(--gold); font-weight: 700; font-size: 1rem; margin-top: 6px; }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: scale(0.97); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  /* Share btn */
+  .share-btn {
+    display: inline-block;
+    background: var(--gold);
+    color: #000;
+    font-family: 'Bebas Neue', cursive;
+    font-size: 1.1rem;
+    letter-spacing: 0.12em;
+    padding: 12px 32px;
+    border: none;
+    cursor: pointer;
+    margin-top: 16px;
+    transition: transform 0.1s, box-shadow 0.1s;
+  }
+  .share-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(245,197,24,0.25); }
+  .share-btn:active { transform: translateY(0); }
+
+  /* Empty state */
+  .empty-state {
+    text-align: center;
+    padding: 60px 24px;
+    color: var(--muted);
+    border: 1px dashed var(--border);
+  }
+  .empty-state .big { font-family: 'Bebas Neue', cursive; font-size: 3rem; color: #222; letter-spacing: 0.1em; }
+  .empty-state p { font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; margin-top: 8px; }
+
+  /* Column headers visual */
+  .cols-header {
+    display: grid;
+    grid-template-columns: 180px repeat(6, 1fr);
+    gap: 0;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+    margin-bottom: 0;
+  }
+
+  .how-to {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 20px;
+    margin-bottom: 28px;
+    font-size: 0.75rem;
+    line-height: 1.7;
+    color: #aaa;
+  }
+  .how-to strong { color: var(--text); }
+
+  .copy-confirm {
+    font-size: 0.7rem;
+    color: var(--green);
+    display: inline-block;
+    margin-left: 12px;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .copy-confirm.show { opacity: 1; }
+
+  @media (max-width: 600px) {
+    .logo { font-size: 1.8rem; }
+    main { padding: 16px 12px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">RAP<span>DLE</span></div>
+    <div class="subtitle">Guess Today's Rapper</div>
+  </div>
+  <div class="header-right">
+    <div class="attempts-badge" id="attempts-badge">0 / 8 GUESSES</div>
+  </div>
+</header>
+
+<main>
+
+  <div class="how-to">
+    <strong>HOW TO PLAY</strong> — Guess the mystery rapper. Each guess reveals clues about the answer.
+    <span style="color:var(--green)">■ GREEN</span> = exact match &nbsp;
+    <span style="color:var(--orange)">■ ORANGE</span> = close (within range) &nbsp;
+    <span style="color:#555">■ GREY</span> = wrong. You have <strong>8 guesses</strong>. 🎤
+  </div>
+
+  <div class="win-banner" id="win-banner">
+    <h2>🏆 BARS ON BARS!</h2>
+    <p id="win-msg">You got it in X guesses.</p>
+    <button class="share-btn" onclick="shareResult()">SHARE RESULT <span class="copy-confirm" id="copy-confirm">COPIED!</span></button>
+  </div>
+
+  <div class="lose-banner" id="lose-banner">
+    <h2>😤 GAME OVER</h2>
+    <p>The answer was:</p>
+    <div class="answer" id="lose-answer"></div>
+  </div>
+
+  <div class="search-area" id="search-area">
+    <span class="search-label">Type a rapper's name to guess</span>
+    <div class="search-wrap">
+      <input class="search-input" id="search-input" type="text" placeholder="e.g. Kendrick Lamar, Drake, Cardi B..." autocomplete="off">
+      <button class="search-btn" id="guess-btn" onclick="submitGuess()">GUESS</button>
+    </div>
+    <div class="dropdown" id="dropdown"></div>
+  </div>
+
+  <div class="table-wrap" id="table-wrap">
+    <table class="guess-table" id="guess-table">
+      <thead>
+        <tr>
+          <th style="text-align:left">RAPPER</th>
+          <th>🗓 ERA</th>
+          <th>🌍 ORIGIN</th>
+          <th>🎵 STYLE</th>
+          <th>🏆 GRAMMYS</th>
+          <th>🏷 LABEL</th>
+          <th>👤 GENDER</th>
+        </tr>
+      </thead>
+      <tbody id="guess-body"></tbody>
+    </table>
+  </div>
+
+  <div class="empty-state" id="empty-state">
+    <div class="big">🎤</div>
+    <p>Enter a rapper above to start guessing</p>
+  </div>
+
+</main>
+
+<script>
+// ============================================================
+// DATA: Rapper roster
+// ============================================================
+const RAPPERS = [
+  { name: "Kendrick Lamar", emoji: "🎤", era: 2010, origin: "West Coast", style: "Conscious", grammys: 22, label: "pgLang/TDE", gender: "Male" },
+  { name: "Drake", emoji: "🦉", era: 2009, origin: "Canada", style: "Trap/R&B", grammys: 5, label: "Young Money/OVO", gender: "Male" },
+  { name: "Jay-Z", emoji: "👑", era: 1996, origin: "East Coast", style: "Boom Bap", grammys: 24, label: "Roc Nation", gender: "Male" },
+  { name: "Eminem", emoji: "🎯", era: 1999, origin: "Midwest", style: "Horrorcore", grammys: 15, label: "Aftermath/Shady", gender: "Male" },
+  { name: "Cardi B", emoji: "💅", era: 2017, origin: "East Coast", style: "Trap", grammys: 1, label: "Atlantic", gender: "Female" },
+  { name: "Nicki Minaj", emoji: "👸", era: 2010, origin: "East Coast", style: "Pop Rap", grammys: 0, label: "Young Money", gender: "Female" },
+  { name: "Lil Wayne", emoji: "🐝", era: 2004, origin: "South", style: "Trap", grammys: 5, label: "Young Money/Cash Money", gender: "Male" },
+  { name: "Kanye West", emoji: "🎹", era: 2004, origin: "Midwest", style: "Gospel/Experimental", grammys: 24, label: "Def Jam/G.O.O.D.", gender: "Male" },
+  { name: "Nas", emoji: "🗺️", era: 1994, origin: "East Coast", style: "Boom Bap", grammys: 0, label: "Columbia/Mass Appeal", gender: "Male" },
+  { name: "Lil Baby", emoji: "🔥", era: 2017, origin: "South", style: "Trap", grammys: 1, label: "Quality Control/Motown", gender: "Male" },
+  { name: "Future", emoji: "🌌", era: 2011, origin: "South", style: "Trap", grammys: 1, label: "A1/Freebandz/Epic", gender: "Male" },
+  { name: "Travis Scott", emoji: "🌵", era: 2013, origin: "South", style: "Psychedelic Trap", grammys: 0, label: "Cactus Jack/Epic", gender: "Male" },
+  { name: "21 Savage", emoji: "🗡️", era: 2016, origin: "South", style: "Trap", grammys: 1, label: "Slaughter Gang/Epic", gender: "Male" },
+  { name: "J. Cole", emoji: "🌲", era: 2010, origin: "East Coast", style: "Conscious", grammys: 2, label: "Dreamville/Interscope", gender: "Male" },
+  { name: "Megan Thee Stallion", emoji: "🐎", era: 2018, origin: "South", style: "Trap", grammys: 3, label: "1501/300", gender: "Female" },
+  { name: "Ice Cube", emoji: "🧊", era: 1988, origin: "West Coast", style: "Gangsta Rap", grammys: 0, label: "Priority/Lench Mob", gender: "Male" },
+  { name: "Tupac Shakur", emoji: "⭐", era: 1991, origin: "West Coast", style: "Gangsta Rap", grammys: 1, label: "Death Row", gender: "Male" },
+  { name: "Notorious B.I.G.", emoji: "🍔", era: 1994, origin: "East Coast", style: "Boom Bap", grammys: 0, label: "Bad Boy", gender: "Male" },
+  { name: "Snoop Dogg", emoji: "🐾", era: 1993, origin: "West Coast", style: "G-Funk", grammys: 0, label: "Death Row/Doggystyle", gender: "Male" },
+  { name: "Missy Elliott", emoji: "🛸", era: 1997, origin: "South", style: "Bounce", grammys: 5, label: "Goldmind/Atlantic", gender: "Female" },
+  { name: "A$AP Rocky", emoji: "💎", era: 2011, origin: "East Coast", style: "Cloud Rap", grammys: 0, label: "A$AP Mob/RCA", gender: "Male" },
+  { name: "Chance the Rapper", emoji: "🎪", era: 2012, origin: "Midwest", style: "Gospel Rap", grammys: 3, label: "Independent", gender: "Male" },
+  { name: "Coi Leray", emoji: "🌸", era: 2018, origin: "East Coast", style: "Pop Rap", grammys: 0, label: "Republic", gender: "Female" },
+  { name: "Wiz Khalifa", emoji: "💨", era: 2010, origin: "Midwest", style: "Hip Hop/Stoner", grammys: 0, label: "Atlantic/Taylor Gang", gender: "Male" },
+  { name: "Young Thug", emoji: "🦋", era: 2011, origin: "South", style: "Trap", grammys: 1, label: "YSL/300/Atlantic", gender: "Male" },
+  { name: "Gunna", emoji: "🔮", era: 2016, origin: "South", style: "Trap", grammys: 0, label: "YSL/300/Atlantic", gender: "Male" },
+  { name: "Lil Uzi Vert", emoji: "👽", era: 2016, origin: "East Coast", style: "Emo Rap", grammys: 0, label: "Generation Now/Atlantic", gender: "Male" },
+  { name: "Post Malone", emoji: "🍺", era: 2015, origin: "South", style: "Trap/Alternative", grammys: 0, label: "Republic", gender: "Male" },
+  { name: "Tyler the Creator", emoji: "🌺", era: 2011, origin: "West Coast", style: "Experimental", grammys: 2, label: "Odd Future/Columbia", gender: "Male" },
+  { name: "GloRilla", emoji: "🦁", era: 2022, origin: "South", style: "Trap", grammys: 0, label: "Interscope", gender: "Female" },
+];
+
+// Pick today's answer based on date seed
+function getDailyAnswer() {
+  const today = new Date();
+  const seed = today.getFullYear() * 10000 + (today.getMonth()+1) * 100 + today.getDate();
+  return RAPPERS[seed % RAPPERS.length];
+}
+
+const ANSWER = getDailyAnswer();
+let guesses = [];
+let gameOver = false;
+const MAX_GUESSES = 8;
+
+// ============================================================
+// Search / Dropdown
+// ============================================================
+const input = document.getElementById('search-input');
+const dropdown = document.getElementById('dropdown');
+const guessBtn = document.getElementById('guess-btn');
+
+input.addEventListener('input', () => {
+  const q = input.value.trim().toLowerCase();
+  if (!q) { dropdown.classList.remove('open'); return; }
+  const already = guesses.map(g => g.name);
+  const matches = RAPPERS.filter(r => r.name.toLowerCase().includes(q) && !already.includes(r.name));
+  if (!matches.length) { dropdown.classList.remove('open'); return; }
+  dropdown.innerHTML = matches.slice(0, 8).map(r => `
+    <div class="dropdown-item" onclick="selectRapper('${r.name.replace(/'/g,"\\'")}')">
+      <span class="rapper-emoji">${r.emoji}</span>
+      <div>
+        <div class="rapper-name">${r.name}</div>
+        <div class="rapper-meta">${r.origin} · ${r.era}s · ${r.style}</div>
+      </div>
+    </div>
+  `).join('');
+  dropdown.classList.add('open');
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.search-wrap') && !e.target.closest('.dropdown')) {
+    dropdown.classList.remove('open');
+  }
+});
+
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter') submitGuess();
+});
+
+function selectRapper(name) {
+  input.value = name;
+  dropdown.classList.remove('open');
+  submitGuess();
+}
+
+// ============================================================
+// Guess logic
+// ============================================================
+function submitGuess() {
+  if (gameOver) return;
+  const name = input.value.trim();
+  const rapper = RAPPERS.find(r => r.name.toLowerCase() === name.toLowerCase());
+  if (!rapper) { input.style.borderColor = 'var(--red)'; setTimeout(() => input.style.borderColor = '', 500); return; }
+  if (guesses.find(g => g.name === rapper.name)) { return; }
+  guesses.push(rapper);
+  input.value = '';
+  dropdown.classList.remove('open');
+  renderGuesses();
+  updateBadge();
+
+  if (rapper.name === ANSWER.name) {
+    endGame(true);
+  } else if (guesses.length >= MAX_GUESSES) {
+    endGame(false);
+  }
+}
+
+// ============================================================
+// Cell evaluation
+// ============================================================
+function evalEra(guess, answer) {
+  const diff = Math.abs(guess - answer);
+  if (diff === 0) return { status: 'correct', label: `${guess}s`, arrow: '' };
+  const arrow = guess < answer ? '▲ HIGHER' : '▼ LOWER';
+  if (diff <= 10) return { status: 'partial', label: `${guess}s`, arrow };
+  return { status: 'wrong', label: `${guess}s`, arrow };
+}
+
+function evalGrammys(guess, answer) {
+  if (guess === answer) return { status: 'correct', label: `${guess}`, arrow: '' };
+  const diff = Math.abs(guess - answer);
+  const arrow = guess < answer ? '▲ MORE' : '▼ FEWER';
+  if (diff <= 3) return { status: 'partial', label: `${guess}`, arrow };
+  return { status: 'wrong', label: `${guess}`, arrow };
+}
+
+function evalStr(guess, answer) {
+  if (guess === answer) return { status: 'correct', label: guess, arrow: '' };
+  return { status: 'wrong', label: guess, arrow: '' };
+}
+
+// ============================================================
+// Render
+// ============================================================
+function renderGuesses() {
+  const tbody = document.getElementById('guess-body');
+  const empty = document.getElementById('empty-state');
+  empty.style.display = 'none';
+
+  tbody.innerHTML = '';
+  guesses.slice().reverse().forEach((r, i) => {
+    const era = evalEra(r.era, ANSWER.era);
+    const origin = evalStr(r.origin, ANSWER.origin);
+    const style = evalStr(r.style, ANSWER.style);
+    const grammys = evalGrammys(r.grammys, ANSWER.grammys);
+    const label = evalStr(r.label, ANSWER.label);
+    const gender = evalStr(r.gender, ANSWER.gender);
+    const isAnswer = r.name === ANSWER.name;
+
+    const row = document.createElement('tr');
+    row.className = 'guess-row';
+    row.style.animationDelay = `0ms`;
+
+    const cells = [era, origin, style, grammys, label, gender];
+    const cellsHtml = cells.map(c => `
+      <td class="guess-cell">
+        <div class="cell-inner ${c.status}">
+          <span class="cell-main">${c.label}</span>
+          ${c.arrow ? `<span class="cell-arrow">${c.arrow}</span>` : ''}
+        </div>
+      </td>
+    `).join('');
+
+    row.innerHTML = `
+      <td class="guess-cell">
+        <div class="cell-inner name" style="${isAnswer ? 'border-left-color:var(--green)' : ''}">
+          <span style="font-size:1.3rem">${r.emoji}</span>
+          <div>
+            <div style="font-weight:700;font-size:0.82rem">${r.name}</div>
+            <div style="font-size:0.65rem;color:var(--muted);margin-top:2px">${r.era}s · ${r.origin}</div>
+          </div>
+        </div>
+      </td>
+      ${cellsHtml}
+    `;
+    tbody.appendChild(row);
+  });
+}
+
+function updateBadge() {
+  document.getElementById('attempts-badge').textContent = `${guesses.length} / ${MAX_GUESSES} GUESSES`;
+}
+
+// ============================================================
+// End game
+// ============================================================
+function endGame(won) {
+  gameOver = true;
+  document.getElementById('search-area').style.opacity = '0.4';
+  document.getElementById('search-area').style.pointerEvents = 'none';
+  guessBtn.disabled = true;
+
+  if (won) {
+    const banner = document.getElementById('win-banner');
+    document.getElementById('win-msg').textContent = `You got it in ${guesses.length} guess${guesses.length !== 1 ? 'es' : ''}.`;
+    banner.classList.add('show');
+  } else {
+    const banner = document.getElementById('lose-banner');
+    document.getElementById('lose-answer').textContent = `${ANSWER.emoji} ${ANSWER.name}`;
+    banner.classList.add('show');
+  }
+}
+
+// ============================================================
+// Share
+// ============================================================
+function shareResult() {
+  const won = guesses[guesses.length-1]?.name === ANSWER.name;
+  const squares = guesses.map(r => {
+    if (r.name === ANSWER.name) return '🟩🟩🟩🟩🟩🟩';
+    const cells = [
+      evalEra(r.era, ANSWER.era),
+      evalStr(r.origin, ANSWER.origin),
+      evalStr(r.style, ANSWER.style),
+      evalGrammys(r.grammys, ANSWER.grammys),
+      evalStr(r.label, ANSWER.label),
+      evalStr(r.gender, ANSWER.gender),
+    ];
+    return cells.map(c => c.status === 'correct' ? '🟩' : c.status === 'partial' ? '🟧' : '⬛').join('');
+  }).join('\n');
+
+  const today = new Date();
+  const text = `RAPDLE 🎤 ${today.toLocaleDateString()}\n${won ? guesses.length : 'X'}/${MAX_GUESSES}\n\n${squares}\n\nPlay at rapdle.game`;
+  navigator.clipboard.writeText(text).then(() => {
+    const confirm = document.getElementById('copy-confirm');
+    confirm.classList.add('show');
+    setTimeout(() => confirm.classList.remove('show'), 2000);
+  });
+}
+
+// Init
+updateBadge();
+</script>
+</body>
+</html>
